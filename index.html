@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>(주)제때 — 재고 과다 조기경보 대시보드</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+<style>
+:root {
+  --navy:   #204C92;
+  --blue:   #2563EB;
+  --red:    #DC2626;
+  --yellow: #D97706;
+  --green:  #16A34A;
+  --bg:     #F0F2F7;
+  --card:   #FFFFFF;
+  --border: #E2E8F0;
+  --text:   #1E293B;
+  --muted:  #64748B;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:'Apple SD Gothic Neo','Noto Sans KR','Malgun Gothic',sans-serif;background:var(--bg);color:var(--text);font-size:14px;min-height:100vh;}
+
+/* ── TOP NAV ── */
+.topnav{background:var(--navy);color:#fff;padding:0 24px;display:flex;align-items:center;justify-content:space-between;height:52px;position:sticky;top:0;z-index:100;}
+.topnav-left{display:flex;align-items:center;gap:16px;}
+.topnav-logo{font-size:15px;font-weight:800;letter-spacing:-0.3px;}
+.topnav-sub{font-size:11px;opacity:.6;letter-spacing:1px;text-transform:uppercase;}
+.topnav-right{display:flex;align-items:center;gap:14px;font-size:12px;opacity:.8;}
+.live-dot{width:8px;height:8px;border-radius:50%;background:#4ade80;animation:pulse 2s infinite;}
+@keyframes pulse{0%,100%{opacity:1;}50%{opacity:.4;}}
+
+/* ── TAB BAR ── */
+.tabbar{background:#fff;border-bottom:1px solid var(--border);display:flex;padding:0 24px;position:sticky;top:52px;z-index:99;}
+.tab{padding:14px 20px;font-size:13.5px;font-weight:600;color:var(--muted);cursor:pointer;border-bottom:2.5px solid transparent;transition:all .2s;white-space:nowrap;}
+.tab:hover{color:var(--navy);}
+.tab.active{color:var(--navy);border-bottom-color:var(--navy);}
+
+/* ── MAIN ── */
+.main{padding:20px 24px 60px;max-width:1400px;margin:0 auto;}
+
+/* ── KPI ROW ── */
+.kpi-row{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:20px;}
+.kpi-card{background:var(--card);border-radius:8px;padding:16px 18px;border:1px solid var(--border);}
+.kpi-card.red-border{border-top:3px solid var(--red);}
+.kpi-card.yellow-border{border-top:3px solid var(--yellow);}
+.kpi-card.green-border{border-top:3px solid var(--green);}
+.kpi-card.navy-border{border-top:3px solid var(--navy);}
+.kpi-label{font-size:11px;color:var(--muted);letter-spacing:.5px;margin-bottom:6px;text-transform:uppercase;}
+.kpi-val{font-size:26px;font-weight:800;line-height:1;}
+.kpi-val.red{color:var(--red);}
+.kpi-val.yellow{color:var(--yellow);}
+.kpi-val.green{color:var(--green);}
+.kpi-val.navy{color:var(--navy);}
+.kpi-sub{font-size:11px;color:var(--muted);margin-top:5px;}
+
+/* ── GRID ── */
+.grid-2{display:grid;grid-template-columns:2fr 1fr;gap:16px;margin-bottom:16px;}
+.grid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-bottom:16px;}
+.grid-half{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;}
+
+/* ── CARD ── */
+.card{background:var(--card);border-radius:8px;border:1px solid var(--border);overflow:hidden;}
+.card-head{padding:14px 18px 10px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border);}
+.card-title{font-size:13.5px;font-weight:700;color:var(--navy);}
+.card-body{padding:16px 18px;}
+
+/* ── BADGE ── */
+.badge{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:4px;font-size:11px;font-weight:700;letter-spacing:.5px;}
+.badge-red   {background:#FEE2E2;color:#991B1B;}
+.badge-yellow{background:#FEF3C7;color:#92400E;}
+.badge-green {background:#D1FAE5;color:#065F46;}
+.badge-blue  {background:#DBEAFE;color:#1E40AF;}
+.badge-gray  {background:#F1F5F9;color:#475569;}
+
+/* ── ALERT LIST ── */
+.alert-item{border-left:4px solid;padding:12px 14px;margin-bottom:8px;border-radius:0 6px 6px 0;background:#fff;}
+.alert-item.red   {border-color:var(--red);   background:#FFF5F5;}
+.alert-item.yellow{border-color:var(--yellow);background:#FFFBF0;}
+.alert-item.green {border-color:var(--green); background:#F0FDF4;}
+.alert-top{display:flex;align-items:center;gap:8px;margin-bottom:5px;flex-wrap:wrap;}
+.alert-sku{font-size:13.5px;font-weight:700;}
+.alert-customer{font-size:11px;color:var(--blue);font-weight:600;}
+.alert-body{font-size:12.5px;color:#475569;line-height:1.65;}
+.alert-action{margin-top:7px;font-size:12px;font-weight:600;color:var(--navy);background:#EFF6FF;padding:5px 9px;border-radius:4px;display:inline-block;}
+
+/* ── TABLE ── */
+.data-table{width:100%;border-collapse:collapse;font-size:13px;}
+.data-table thead tr{background:#F8FAFF;}
+.data-table thead th{padding:9px 12px;text-align:left;font-weight:600;color:var(--muted);font-size:11.5px;letter-spacing:.3px;border-bottom:1.5px solid var(--border);white-space:nowrap;}
+.data-table tbody tr{border-bottom:1px solid #F1F5F9;transition:background .15s;}
+.data-table tbody tr:hover{background:#F8FAFF;}
+.data-table td{padding:10px 12px;vertical-align:middle;}
+
+/* ── DOI BAR ── */
+.doi-bar-wrap{display:flex;align-items:center;gap:7px;}
+.doi-bar-track{flex:1;height:8px;background:#E2E8F0;border-radius:4px;overflow:hidden;}
+.doi-bar-fill{height:100%;border-radius:4px;}
+
+/* ── SIGNAL ROW ── */
+.signal-row{display:flex;align-items:center;justify-content:space-between;padding:9px 0;border-bottom:1px solid #F1F5F9;}
+.signal-row:last-child{border-bottom:none;}
+.signal-name{font-size:13px;font-weight:600;color:var(--text);}
+.signal-val{font-size:13px;font-weight:700;}
+.signal-trend{font-size:11px;color:var(--muted);margin-left:6px;}
+
+/* ── TICKER ── */
+.ticker-wrap{background:var(--navy);color:#fff;padding:7px 24px;display:flex;align-items:center;gap:20px;overflow:hidden;}
+.ticker-label{font-size:10px;font-weight:700;letter-spacing:2px;opacity:.6;white-space:nowrap;}
+.ticker-track{overflow:hidden;flex:1;}
+.ticker-inner{display:flex;gap:40px;animation:scroll-left 28s linear infinite;white-space:nowrap;}
+@keyframes scroll-left{0%{transform:translateX(0);}100%{transform:translateX(-50%);}
+}
+.ticker-item{font-size:12px;display:flex;align-items:center;gap:6px;}
+.ticker-up{color:#4ade80;}
+.ticker-dn{color:#f87171;}
+
+/* ── PAGE PANEL ── */
+.panel{display:none;}
+.panel.active{display:block;}
+
+/* ── FILTER BAR ── */
+.filter-bar{display:flex;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap;}
+.filter-select{padding:7px 12px;border:1px solid var(--border);border-radius:5px;font-size:13px;color:var(--text);background:#fff;cursor:pointer;}
+.filter-search{padding:7px 12px;border:1px solid var(--border);border-radius:5px;font-size:13px;color:var(--text);background:#fff;width:220px;}
+.filter-btn{padding:7px 14px;border-radius:5px;font-size:13px;font-weight:600;cursor:pointer;border:none;}
+.filter-btn-primary{background:var(--navy);color:#fff;}
+.filter-btn-outline{background:#fff;color:var(--navy);border:1.5px solid var(--navy);}
+
+/* ── MODAL ── */
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:200;display:none;align-items:center;justify-content:center;}
+.modal-bg.open{display:flex;}
+.modal{background:#fff;border-radius:10px;width:min(660px,95vw);max-height:88vh;overflow-y:auto;box-shadow:0 20px 60px rgba(0,0,0,.2);}
+.modal-head{padding:20px 24px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;}
+.modal-title{font-size:16px;font-weight:800;color:var(--navy);}
+.modal-close{background:none;border:none;font-size:22px;color:var(--muted);cursor:pointer;line-height:1;}
+.modal-body{padding:20px 24px 24px;}
+.modal-section{margin-bottom:18px;}
+.modal-section-title{font-size:12px;font-weight:700;letter-spacing:1px;color:var(--blue);text-transform:uppercase;margin-bottom:8px;}
+.modal-row{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid #F1F5F9;font-size:13.5px;}
+.modal-row:last-child{border-bottom:none;}
+.modal-label{color:var(--muted);}
+.modal-val{font-weight:600;color:var(--text);}
+
+/* ── TOAST ── */
+.toast{position:fixed;bottom:28px;right:28px;background:#1E293B;color:#fff;padding:13px 20px;border-radius:7px;font-size:13px;font-weight:500;z-index:300;opacity:0;transform:translateY(12px);transition:all .3s;pointer-events:none;}
+.toast.show{opacity:1;transform:translateY(0);}
+
+/* ── RESPONSIVE ── */
+@media(max-width:900px){
+  .kpi-row{grid-template-columns:repeat(3,1fr);}
+  .grid-2,.grid-3{grid-template-columns:1fr;}
+  .grid-half{grid-template-columns:1fr;}
+}
+@media(max-width:560px){
+  .kpi-row{grid-template-columns:repeat(2,1fr);}
+  .main{padding:14px 14px 60px;}
+}
+</style>
+</head>
+<body>
+
+<!-- TICKER -->
+<div class="ticker-wrap">
+  <div class="ticker-label">SIGNAL</div>
+  <div class="ticker-track">
+    <div class="ticker-inner" id="ticker">
+      <span class="ticker-item">CCSI <span class="ticker-dn">93.2 ▼</span></span>
+      <span class="ticker-item">PMI <span class="ticker-dn">49.8 ▼</span></span>
+      <span class="ticker-item">SCFI <span class="ticker-up">1,842 ▲</span></span>
+      <span class="ticker-item">뉴스 감성(급식) <span class="ticker-dn">-0.48 ▼</span></span>
+      <span class="ticker-item">서울 기온 <span class="ticker-dn">13°C ▼</span></span>
+      <span class="ticker-item">WS-2031 DOI <span class="ticker-dn">58일 ▲</span></span>
+      <span class="ticker-item">HS-0872 DOI <span class="ticker-dn">52일 ▲</span></span>
+      <span class="ticker-item">웰스토리 체화비중 <span class="ticker-dn">12.4% ▲</span></span>
+      <!-- 반복 -->
+      <span class="ticker-item">CCSI <span class="ticker-dn">93.2 ▼</span></span>
+      <span class="ticker-item">PMI <span class="ticker-dn">49.8 ▼</span></span>
+      <span class="ticker-item">SCFI <span class="ticker-up">1,842 ▲</span></span>
+      <span class="ticker-item">뉴스 감성(급식) <span class="ticker-dn">-0.48 ▼</span></span>
+      <span class="ticker-item">서울 기온 <span class="ticker-dn">13°C ▼</span></span>
+      <span class="ticker-item">WS-2031 DOI <span class="ticker-dn">58일 ▲</span></span>
+      <span class="ticker-item">HS-0872 DOI <span class="ticker-dn">52일 ▲</span></span>
+      <span class="ticker-item">웰스토리 체화비중 <span class="ticker-dn">12.4% ▲</span></span>
+    </div>
+  </div>
+</div>
+
+<!-- TOP NAV -->
+<div class="topnav">
+  <div class="topnav-left">
+    <div class="topnav-logo">(주)제때 &nbsp;|&nbsp; 재고 과다 조기경보 시스템</div>
+    <div class="topnav-sub">Inventory Early Warning</div>
+  </div>
+  <div class="topnav-right">
+    <div class="live-dot"></div>
+    <span>실시간 갱신 중</span>
+    <span id="clock" style="opacity:.7;"></span>
+  </div>
+</div>
+
+<!-- TAB BAR -->
+<div class="tabbar">
+  <div class="tab active" onclick="switchTab('overview',this)">종합 현황</div>
+  <div class="tab" onclick="switchTab('alert',this)">경보 상세</div>
+  <div class="tab" onclick="switchTab('deadstock',this)">체화재고</div>
+  <div class="tab" onclick="switchTab('sku',this)">SKU 모니터링</div>
+  <div class="tab" onclick="switchTab('external',this)">외부 신호</div>
+</div>
+
+<!-- MAIN -->
+<div class="main">
+
+<!-- ═══════════════════════════════════════════ OVERVIEW ═══ -->
+<div class="panel active" id="panel-overview">
+
+  <div class="kpi-row">
+    <div class="kpi-card red-border">
+      <div class="kpi-label">RED 경보</div>
+      <div class="kpi-val red" id="kpi-red">5</div>
+      <div class="kpi-sub">전주 대비 +2종</div>
+    </div>
+    <div class="kpi-card yellow-border">
+      <div class="kpi-label">YELLOW 주의</div>
+      <div class="kpi-val yellow">8</div>
+      <div class="kpi-sub">전주 대비 +3종</div>
+    </div>
+    <div class="kpi-card green-border">
+      <div class="kpi-label">정상 GREEN</div>
+      <div class="kpi-val green">234</div>
+      <div class="kpi-sub">전체의 94.7%</div>
+    </div>
+    <div class="kpi-card red-border">
+      <div class="kpi-label">체화재고 비중</div>
+      <div class="kpi-val red">9.7%</div>
+      <div class="kpi-sub">경보 기준 10% 근접</div>
+    </div>
+    <div class="kpi-card navy-border">
+      <div class="kpi-label">모니터링 SKU</div>
+      <div class="kpi-val navy">247</div>
+      <div class="kpi-sub">웰스토리 148 / 한솥 99</div>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <!-- DOI 차트 -->
+    <div class="card">
+      <div class="card-head">
+        <div class="card-title">RED 경보 SKU — 재고 회전일 vs 기준치</div>
+        <span class="badge badge-red">5종 경보 중</span>
+      </div>
+      <div class="card-body" style="padding:10px 8px;">
+        <div id="chart-doi" style="height:260px;"></div>
+      </div>
+    </div>
+    <!-- 경보 목록 -->
+    <div class="card">
+      <div class="card-head">
+        <div class="card-title">실시간 경보 피드</div>
+        <span class="badge badge-gray" style="font-size:10px;" id="alert-time">2026.04.14 09:00 자동갱신</span>
+      </div>
+      <div class="card-body" style="max-height:290px;overflow-y:auto;padding:12px 14px;">
+        <div class="alert-item red" onclick="openModal('WS-2031')" style="cursor:pointer;">
+          <div class="alert-top"><span class="badge badge-red">RED</span><span class="alert-sku">냉장 밀키트 혼합세트</span><span class="alert-customer">웰스토리</span></div>
+          <div class="alert-body">DOI 58일 (+41%) | 출고속도 -24% | 뉴스감성 -0.61 | 유통기한 23일</div>
+          <div class="alert-action">4/17 입고 발주 취소 협의 필요 →</div>
+        </div>
+        <div class="alert-item red" onclick="openModal('WS-1045')" style="cursor:pointer;">
+          <div class="alert-top"><span class="badge badge-red">RED</span><span class="alert-sku">프리미엄 도시락 A형</span><span class="alert-customer">웰스토리</span></div>
+          <div class="alert-body">DOI 67일 (+91%) | Dead Stock 18.3% | 유통기한 16일</div>
+          <div class="alert-action">이번 주 내 전량 소진 계획 수립 →</div>
+        </div>
+        <div class="alert-item red" onclick="openModal('HS-0872')" style="cursor:pointer;">
+          <div class="alert-top"><span class="badge badge-red">RED</span><span class="alert-sku">매운 돼지불고기 소스 1kg</span><span class="alert-customer">한솥</span></div>
+          <div class="alert-body">DOI 52일 (+37%) | 발주 적중률 61% | 뉴스감성 -0.47</div>
+          <div class="alert-action">4/20 입고 50% 감축 협의 →</div>
+        </div>
+        <div class="alert-item yellow">
+          <div class="alert-top"><span class="badge badge-yellow">YELLOW</span><span class="alert-sku">삼각김밥 참치마요</span><span class="alert-customer">웰스토리</span></div>
+          <div class="alert-body">DOI 34일 (+22%) | 2주 연속 증가</div>
+        </div>
+        <div class="alert-item yellow">
+          <div class="alert-top"><span class="badge badge-yellow">YELLOW</span><span class="alert-sku">닭갈비 양념장 500g</span><span class="alert-customer">한솥</span></div>
+          <div class="alert-body">DOI 41일 (+20%) | 뉴스감성 -0.19</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid-3">
+    <!-- 체화재고 추이 -->
+    <div class="card" style="grid-column:span 2;">
+      <div class="card-head"><div class="card-title">고객사별 체화재고 비중 추이 (최근 8주)</div></div>
+      <div class="card-body" style="padding:8px;"><div id="chart-deadstock-trend" style="height:220px;"></div></div>
+    </div>
+    <!-- 고객사 현황 -->
+    <div class="card">
+      <div class="card-head"><div class="card-title">고객사별 위험 등급</div></div>
+      <div class="card-body">
+        <div style="margin-bottom:14px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <span style="font-weight:700;">웰스토리</span>
+            <span class="badge badge-red">RED</span>
+          </div>
+          <div style="font-size:12px;color:var(--muted);">체화재고 12.4% | RED 3종 | YELLOW 3종</div>
+          <div style="margin-top:7px;height:6px;background:#E2E8F0;border-radius:3px;"><div style="width:82%;height:100%;background:var(--red);border-radius:3px;"></div></div>
+        </div>
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <span style="font-weight:700;">한솥</span>
+            <span class="badge badge-yellow">YELLOW</span>
+          </div>
+          <div style="font-size:12px;color:var(--muted);">체화재고 6.1% | RED 2종 | YELLOW 2종</div>
+          <div style="margin-top:7px;height:6px;background:#E2E8F0;border-radius:3px;"><div style="width:46%;height:100%;background:var(--yellow);border-radius:3px;"></div></div>
+        </div>
+        <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border);">
+          <div style="font-size:11px;color:var(--muted);margin-bottom:8px;">AI 종합 판단</div>
+          <div style="font-size:12.5px;color:var(--text);line-height:1.7;">봄철 수요 감소 + 3월 말 과잉 발주가 겹쳐 재고 압박 심화 중. 뉴스 감성 3주 연속 부정적.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════ ALERT ═══ -->
+<div class="panel" id="panel-alert">
+  <div class="filter-bar">
+    <select class="filter-select" id="filter-grade" onchange="filterAlerts()">
+      <option value="all">전체 등급</option>
+      <option value="red">RED 경보</option>
+      <option value="yellow">YELLOW 주의</option>
+      <option value="green">GREEN 정상</option>
+    </select>
+    <select class="filter-select" id="filter-customer" onchange="filterAlerts()">
+      <option value="all">전체 고객사</option>
+      <option value="웰스토리">웰스토리</option>
+      <option value="한솥">한솥</option>
+    </select>
+    <input class="filter-search" type="text" placeholder="SKU / 품목명 검색..." oninput="filterAlerts()" id="filter-keyword">
+    <button class="filter-btn filter-btn-primary" onclick="showToast('카카오 알림으로 전송되었습니다.')">카카오 알림 발송</button>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><div class="card-title">전체 경보 현황</div><span class="badge badge-blue">총 13건</span></div>
+    <div class="card-body" style="padding:0;">
+      <table class="data-table" id="alert-table">
+        <thead>
+          <tr>
+            <th>등급</th><th>고객사</th><th>SKU</th><th>품목명</th>
+            <th>DOI(일)</th><th>기준 대비</th><th>출고속도</th>
+            <th>뉴스감성</th><th>유통기한</th><th>권고 행동</th><th>상세</th>
+          </tr>
+        </thead>
+        <tbody id="alert-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════ DEADSTOCK ═══ -->
+<div class="panel" id="panel-deadstock">
+  <div class="grid-half">
+    <div class="card">
+      <div class="card-head"><div class="card-title">웰스토리 — 체화재고 상위 품목</div><span class="badge badge-red">약 1,232만원</span></div>
+      <div class="card-body" style="padding:0;">
+        <table class="data-table">
+          <thead><tr><th>SKU</th><th>품목명</th><th>체류일</th><th>재고량</th><th>금액</th><th>유통기한</th><th>조치</th></tr></thead>
+          <tbody>
+            <tr><td>WS-1045</td><td>프리미엄 도시락 A형</td><td><b style="color:var(--red)">112일</b></td><td>568개</td><td>284만원</td><td><b style="color:var(--red)">16일</b></td><td><span class="badge badge-red">긴급처리</span></td></tr>
+            <tr><td>WS-2031</td><td>냉장 밀키트 혼합세트</td><td><b style="color:var(--red)">94일</b></td><td>1,240박스</td><td>620만원</td><td style="color:var(--yellow)">23일</td><td><span class="badge badge-red">이번주처리</span></td></tr>
+            <tr><td>WS-0543</td><td>훈제 연어 슬라이스</td><td>98일</td><td>320팩</td><td>160만원</td><td style="color:var(--yellow)">19일</td><td><span class="badge badge-red">이번주처리</span></td></tr>
+            <tr><td>WS-1201</td><td>단호박 스프 파우치</td><td>107일</td><td>1,850개</td><td>92만원</td><td>61일</td><td><span class="badge badge-yellow">2주내처리</span></td></tr>
+            <tr><td>WS-0887</td><td>두부 소시지 기획팩</td><td>91일</td><td>760팩</td><td>76만원</td><td>42일</td><td><span class="badge badge-yellow">프로모션</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head"><div class="card-title">한솥 — 체화재고 상위 품목</div><span class="badge badge-yellow">약 375만원</span></div>
+      <div class="card-body" style="padding:0;">
+        <table class="data-table">
+          <thead><tr><th>SKU</th><th>품목명</th><th>체류일</th><th>재고량</th><th>금액</th><th>유통기한</th><th>조치</th></tr></thead>
+          <tbody>
+            <tr><td>HS-0872</td><td>매운 돼지불고기 소스 1kg</td><td><b style="color:var(--red)">103일</b></td><td>412kg</td><td>124만원</td><td>55일</td><td><span class="badge badge-red">발주중단</span></td></tr>
+            <tr><td>HS-0312</td><td>참기름 프리미엄 330ml</td><td>96일</td><td>280병</td><td>196만원</td><td>180일</td><td><span class="badge badge-yellow">발주감축</span></td></tr>
+            <tr><td>HS-1044</td><td>국물용 멸치 팩 대용량</td><td>88일</td><td>1,100팩</td><td>55만원</td><td>90일</td><td><span class="badge badge-yellow">소진목표</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-head"><div class="card-title">체화재고 금액 비교 및 예상 폐기 손실</div></div>
+    <div class="card-body" style="padding:8px;"><div id="chart-deadstock-amount" style="height:240px;"></div></div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════ SKU ═══ -->
+<div class="panel" id="panel-sku">
+  <div class="filter-bar">
+    <select class="filter-select" id="sku-customer" onchange="updateSkuChart()">
+      <option value="all">전체 고객사</option>
+      <option value="ws">웰스토리</option>
+      <option value="hs">한솥</option>
+    </select>
+    <select class="filter-select" id="sku-grade" onchange="updateSkuChart()">
+      <option value="all">전체 등급</option>
+      <option value="red">RED</option>
+      <option value="yellow">YELLOW</option>
+      <option value="green">GREEN</option>
+    </select>
+    <span style="font-size:12px;color:var(--muted);margin-left:4px;">클릭하면 상세 보기</span>
+  </div>
+  <div class="grid-half">
+    <div class="card">
+      <div class="card-head"><div class="card-title">SKU별 재고 회전일(DOI) 분포</div></div>
+      <div class="card-body" style="padding:8px;"><div id="chart-sku-doi" style="height:300px;"></div></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><div class="card-title">발주 적중률 추이 (최근 6주)</div></div>
+      <div class="card-body" style="padding:8px;"><div id="chart-forecast-acc" style="height:300px;"></div></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-head"><div class="card-title">주간 출고 속도 변화율 — 상위 경보 SKU</div></div>
+    <div class="card-body" style="padding:8px;"><div id="chart-velocity" style="height:220px;"></div></div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════ EXTERNAL ═══ -->
+<div class="panel" id="panel-external">
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-head"><div class="card-title">외부 신호 종합 현황</div><span class="badge badge-red">4/5 부정</span></div>
+      <div class="card-body">
+        <div class="signal-row">
+          <div><div class="signal-name">소비자심리지수 (CCSI)</div><div style="font-size:11px;color:var(--muted);">한국은행 ECOS | 3월 발표</div></div>
+          <div style="text-align:right;"><span class="signal-val" style="color:var(--red)">93.2</span><span class="signal-trend">▼ 2개월 연속 하락</span><br><span class="badge badge-red" style="margin-top:4px;">경보</span></div>
+        </div>
+        <div class="signal-row">
+          <div><div class="signal-name">구매관리자지수 (PMI)</div><div style="font-size:11px;color:var(--muted);">통계청 KOSIS | 서비스업</div></div>
+          <div style="text-align:right;"><span class="signal-val" style="color:var(--red)">49.8</span><span class="signal-trend">▼ 50 하회</span><br><span class="badge badge-red" style="margin-top:4px;">경보</span></div>
+        </div>
+        <div class="signal-row">
+          <div><div class="signal-name">뉴스 감성 스코어 (급식·외식)</div><div style="font-size:11px;color:var(--muted);">네이버뉴스 RSS | Claude 분석</div></div>
+          <div style="text-align:right;"><span class="signal-val" style="color:var(--red)">-0.48</span><span class="signal-trend">▼ 3주 평균</span><br><span class="badge badge-red" style="margin-top:4px;">경보</span></div>
+        </div>
+        <div class="signal-row">
+          <div><div class="signal-name">서울 기온 (주간 평균)</div><div style="font-size:11px;color:var(--muted);">기상청 Open API</div></div>
+          <div style="text-align:right;"><span class="signal-val" style="color:var(--yellow)">13°C</span><span class="signal-trend">▼ 평년 이하</span><br><span class="badge badge-yellow" style="margin-top:4px;">주의</span></div>
+        </div>
+        <div class="signal-row">
+          <div><div class="signal-name">SCFI 해운 지수</div><div style="font-size:11px;color:var(--muted);">한국무역협회</div></div>
+          <div style="text-align:right;"><span class="signal-val" style="color:var(--green)">1,842</span><span class="signal-trend">▲ 전주 대비 -1.2%</span><br><span class="badge badge-green" style="margin-top:4px;">안정</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head"><div class="card-title">CCSI · PMI 추이 (최근 6개월)</div></div>
+      <div class="card-body" style="padding:8px;"><div id="chart-macro" style="height:280px;"></div></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-head"><div class="card-title">뉴스 감성 스코어 주간 추이 (급식·외식 카테고리)</div></div>
+    <div class="card-body" style="padding:8px;"><div id="chart-sentiment" style="height:200px;"></div></div>
+  </div>
+</div>
+
+</div><!-- /main -->
+
+<!-- MODAL -->
+<div class="modal-bg" id="modal-bg" onclick="closeModalBg(event)">
+  <div class="modal">
+    <div class="modal-head">
+      <div class="modal-title" id="modal-title">SKU 상세</div>
+      <button class="modal-close" onclick="closeModal()">&#x2715;</button>
+    </div>
+    <div class="modal-body" id="modal-body"></div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast"></div>
+
+<script>
+/* ── 시계 ── */
+function updateClock(){
+  const now=new Date();
+  document.getElementById('clock').textContent=
+    `${now.getFullYear()}.${String(now.getMonth()+1).padStart(2,'0')}.${String(now.getDate()).padStart(2,'0')} `+
+    `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}:${String(now.getSeconds()).padStart(2,'0')}`;
+}
+setInterval(updateClock,1000); updateClock();
+
+/* ── 탭 전환 ── */
+function switchTab(id,el){
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('panel-'+id).classList.add('active');
+  setTimeout(()=>initCharts(id),50);
+}
+
+/* ── 경보 데이터 ── */
+const alertData=[
+  {grade:'red',customer:'웰스토리',sku:'WS-2031',name:'냉장 밀키트 혼합세트',doi:58,base:41,vel:-24,news:-0.61,exp:'23일',action:'발주 취소 협의'},
+  {grade:'red',customer:'웰스토리',sku:'WS-1045',name:'프리미엄 도시락 A형',doi:67,base:35,vel:-31,news:-0.54,exp:'16일',action:'긴급 소진 계획'},
+  {grade:'red',customer:'웰스토리',sku:'WS-0543',name:'훈제 연어 슬라이스',doi:49,base:34,vel:-18,news:-0.42,exp:'19일',action:'이번주 처리'},
+  {grade:'red',customer:'한솥',sku:'HS-0872',name:'매운 돼지불고기 소스',doi:52,base:38,vel:-15,news:-0.47,exp:'55일',action:'발주 즉시 중단'},
+  {grade:'red',customer:'한솥',sku:'HS-0312',name:'참기름 프리미엄 330ml',doi:47,base:34,vel:-12,news:-0.31,exp:'180일',action:'발주량 감축'},
+  {grade:'yellow',customer:'웰스토리',sku:'WS-0312',name:'삼각김밥 참치마요',doi:34,base:28,vel:-8,news:-0.28,exp:'8일',action:'발주 10% 축소'},
+  {grade:'yellow',customer:'웰스토리',sku:'WS-0891',name:'그릭요거트 플레인',doi:29,base:25,vel:-6,news:-0.15,exp:'12일',action:'발주 주기 연장'},
+  {grade:'yellow',customer:'웰스토리',sku:'WS-1122',name:'견과류 믹스 파우치',doi:44,base:36,vel:-9,news:-0.21,exp:'45일',action:'발주 15% 감축'},
+  {grade:'yellow',customer:'한솥',sku:'HS-0614',name:'닭갈비 양념장 500g',doi:41,base:34,vel:-7,news:-0.19,exp:'60일',action:'발주 10% 축소'},
+  {grade:'yellow',customer:'한솥',sku:'HS-0741',name:'참깨 드레싱 1L',doi:38,base:32,vel:-5,news:0.02,exp:'90일',action:'모니터링 유지'},
+  {grade:'green',customer:'웰스토리',sku:'WS-0111',name:'유부초밥 세트',doi:22,base:24,vel:3,news:0.11,exp:'5일',action:'정상'},
+  {grade:'green',customer:'웰스토리',sku:'WS-0222',name:'콩나물 국밥 파우치',doi:18,base:20,vel:2,news:0.08,exp:'30일',action:'정상'},
+  {grade:'green',customer:'한솥',sku:'HS-0100',name:'된장찌개 베이스',doi:25,base:27,vel:1,news:0.05,exp:'120일',action:'정상'},
+];
+
+/* ── 경보 테이블 렌더 ── */
+function renderAlertTable(data){
+  const tbody=document.getElementById('alert-tbody');
+  if(!tbody)return;
+  tbody.innerHTML=data.map(d=>{
+    const pct=Math.round((d.doi/d.base-1)*100);
+    const pctColor=pct>=30?'var(--red)':pct>=15?'var(--yellow)':'var(--green)';
+    const velColor=d.vel<=-15?'var(--red)':d.vel<=-5?'var(--yellow)':'var(--green)';
+    const newsColor=d.news<=-0.35?'var(--red)':d.news<=-0.15?'var(--yellow)':'var(--green)';
+    const grBadge=d.grade==='red'?'badge-red':d.grade==='yellow'?'badge-yellow':'badge-green';
+    const grText=d.grade==='red'?'RED':d.grade==='yellow'?'YELLOW':'GREEN';
+    return `<tr>
+      <td><span class="badge ${grBadge}">${grText}</span></td>
+      <td>${d.customer}</td>
+      <td style="font-family:monospace;font-size:12px;">${d.sku}</td>
+      <td>${d.name}</td>
+      <td><b>${d.doi}일</b></td>
+      <td style="color:${pctColor};font-weight:700;">+${pct}%</td>
+      <td style="color:${velColor};font-weight:700;">${d.vel}%</td>
+      <td style="color:${newsColor};font-weight:700;">${d.news}</td>
+      <td>${d.exp}</td>
+      <td style="font-size:12px;">${d.action}</td>
+      <td><button onclick="openModal('${d.sku}')" style="padding:4px 9px;font-size:11px;background:var(--navy);color:#fff;border:none;border-radius:4px;cursor:pointer;">상세</button></td>
+    </tr>`;
+  }).join('');
+}
+
+function filterAlerts(){
+  const grade=document.getElementById('filter-grade').value;
+  const cust=document.getElementById('filter-customer').value;
+  const kw=(document.getElementById('filter-keyword').value||'').toLowerCase();
+  const filtered=alertData.filter(d=>
+    (grade==='all'||d.grade===grade)&&
+    (cust==='all'||d.customer===cust)&&
+    (kw===''||d.name.toLowerCase().includes(kw)||d.sku.toLowerCase().includes(kw))
+  );
+  renderAlertTable(filtered);
+}
+
+/* ── 모달 ── */
+const modalDetails={
+  'WS-2031':{title:'WS-2031 — 냉장 밀키트 혼합세트',grade:'red',items:[
+    ['고객사','웰스토리'],['현재 재고','4,820박스'],['재고 회전일','58일 (기준 41일 +41%)'],
+    ['유통기한 잔여','23일 ⚠'],['출고 속도 변화','최근 3주 -24% 지속'],
+    ['발주 적중률','68% (기준 75% 이하)'],['4/17 입고 예정','1,200박스'],
+    ['뉴스 감성','-0.61 (급식 단가 인하 압박 기사)'],
+    ['권고 행동','4/17 입고 취소 협의 + 소진 프로모션 즉시 전개'],
+  ]},
+  'WS-1045':{title:'WS-1045 — 프리미엄 도시락 A형',grade:'red',items:[
+    ['고객사','웰스토리'],['현재 재고','3,105개'],['재고 회전일','67일 (기준 35일 +91%)'],
+    ['유통기한 잔여','16일 🚨'],['Dead Stock 비중','18.3% (경보 기준 10% 대폭 초과)'],
+    ['4주 연속 출고 감소','출고 감소 지속'],
+    ['뉴스 감성','-0.54 (구내식당 도시락 외주 축소 트렌드)'],
+    ['권고 행동','즉시 발주 중단 + 이번 주 내 처리 계획 + 반품 협의'],
+  ]},
+  'HS-0872':{title:'HS-0872 — 매운 돼지불고기 소스 1kg',grade:'red',items:[
+    ['고객사','한솥'],['현재 재고','2,340kg'],['재고 회전일','52일 (기준 38일 +37%)'],
+    ['유통기한 잔여','55일'],['발주 적중률','61% (6주 평균)'],
+    ['4/20 입고 예정','800kg'],['뉴스 감성','-0.47 (소스류 자체 조달 확대 기사)'],
+    ['권고 행동','4/20 입고 50% 감축 + 발주 로직 재검토'],
+  ]},
+};
+
+function openModal(sku){
+  const d=modalDetails[sku];
+  if(!d)return;
+  const grColor=d.grade==='red'?'var(--red)':'var(--yellow)';
+  document.getElementById('modal-title').textContent=d.title;
+  document.getElementById('modal-body').innerHTML=`
+    <div class="modal-section">
+      <div class="modal-section-title">경보 상세 정보</div>
+      ${d.items.map(([l,v])=>`<div class="modal-row"><span class="modal-label">${l}</span><span class="modal-val">${v}</span></div>`).join('')}
+    </div>
+    <button onclick="showToast('카카오 알림 발송 완료');closeModal();" style="width:100%;padding:12px;background:var(--navy);color:#fff;border:none;border-radius:6px;font-size:14px;font-weight:700;cursor:pointer;margin-top:4px;">카카오 알림 발송</button>
+  `;
+  document.getElementById('modal-bg').classList.add('open');
+}
+function closeModal(){document.getElementById('modal-bg').classList.remove('open');}
+function closeModalBg(e){if(e.target===document.getElementById('modal-bg'))closeModal();}
+
+/* ── 토스트 ── */
+function showToast(msg){
+  const t=document.getElementById('toast');
+  t.textContent=msg; t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'),2800);
+}
+
+/* ── 차트 초기화 ── */
+let chartsInit={};
+function initCharts(tab){
+  if(tab==='overview'&&!chartsInit.overview){
+    chartsInit.overview=true;
+    initDOIChart(); initDeadstockTrendChart();
+  }
+  if(tab==='deadstock'&&!chartsInit.deadstock){
+    chartsInit.deadstock=true;
+    initDeadstockAmountChart();
+  }
+  if(tab==='sku'&&!chartsInit.sku){
+    chartsInit.sku=true;
+    initSkuDoiChart(); initForecastAccChart(); initVelocityChart();
+  }
+  if(tab==='external'&&!chartsInit.external){
+    chartsInit.external=true;
+    initMacroChart(); initSentimentChart();
+  }
+}
+
+/* DOI Bar Chart */
+function initDOIChart(){
+  const c=echarts.init(document.getElementById('chart-doi'));
+  const skus=['WS-2031\n밀키트','WS-1045\n도시락','WS-0543\n연어','HS-0872\n소스','HS-0312\n참기름'];
+  const actual=[58,67,49,52,47];
+  const base=[41,35,34,38,34];
+  c.setOption({
+    tooltip:{trigger:'axis',axisPointer:{type:'shadow'}},
+    legend:{data:['현재 DOI','기준치'],bottom:0,textStyle:{fontSize:12}},
+    grid:{left:50,right:16,top:10,bottom:44},
+    xAxis:{type:'category',data:skus,axisLabel:{fontSize:11,interval:0}},
+    yAxis:{type:'value',name:'일',max:80},
+    series:[
+      {name:'현재 DOI',type:'bar',data:actual.map((v,i)=>({value:v,itemStyle:{color:v/base[i]>=1.3?'#DC2626':'#D97706'}})),
+        barMaxWidth:36,label:{show:true,position:'top',fontSize:12,fontWeight:'bold'}},
+      {name:'기준치',type:'bar',data:base,barMaxWidth:36,
+        itemStyle:{color:'rgba(32,76,146,0.2)'},label:{show:true,position:'top',fontSize:11}}
+    ]
+  });
+  window.addEventListener('resize',()=>c.resize());
+}
+
+/* Dead Stock Trend */
+function initDeadstockTrendChart(){
+  const c=echarts.init(document.getElementById('chart-deadstock-trend'));
+  const weeks=['2월3주','2월4주','3월1주','3월2주','3월3주','3월4주','4월1주','4월2주'];
+  c.setOption({
+    tooltip:{trigger:'axis'},
+    legend:{data:['웰스토리','한솥','경보기준'],bottom:0,textStyle:{fontSize:12}},
+    grid:{left:40,right:16,top:10,bottom:36},
+    xAxis:{type:'category',data:weeks,axisLabel:{fontSize:11}},
+    yAxis:{type:'value',name:'%',max:18,axisLabel:{formatter:'{value}%'}},
+    series:[
+      {name:'웰스토리',type:'line',data:[5.1,5.8,6.4,7.2,8.1,9.3,10.8,12.4],smooth:true,
+        lineStyle:{color:'#204C92',width:2.5},areaStyle:{color:'rgba(32,76,146,0.08)'},itemStyle:{color:'#204C92'}},
+      {name:'한솥',type:'line',data:[2.8,3.1,3.4,3.8,4.2,4.8,5.4,6.1],smooth:true,
+        lineStyle:{color:'#2563EB',width:2.5},areaStyle:{color:'rgba(37,99,235,0.07)'},itemStyle:{color:'#2563EB'}},
+      {name:'경보기준',type:'line',data:[10,10,10,10,10,10,10,10],
+        lineStyle:{color:'#DC2626',type:'dashed',width:1.5},symbol:'none',itemStyle:{color:'#DC2626'}}
+    ]
+  });
+  window.addEventListener('resize',()=>c.resize());
+}
+
+/* Dead Stock Amount */
+function initDeadstockAmountChart(){
+  const c=echarts.init(document.getElementById('chart-deadstock-amount'));
+  c.setOption({
+    tooltip:{trigger:'axis',axisPointer:{type:'shadow'}},
+    legend:{data:['체화재고 금액(만원)','예상 폐기 손실(만원)'],bottom:0,textStyle:{fontSize:12}},
+    grid:{left:60,right:16,top:10,bottom:44},
+    xAxis:{type:'category',data:['WS-1045\n도시락','WS-2031\n밀키트','WS-0543\n연어','WS-1201\n스프','WS-0887\n소시지','HS-0872\n소스','HS-0312\n참기름','HS-1044\n멸치'],axisLabel:{fontSize:11,interval:0}},
+    yAxis:{type:'value',name:'만원'},
+    series:[
+      {name:'체화재고 금액(만원)',type:'bar',data:[284,620,160,92,76,124,196,55],
+        itemStyle:{color:'#94A3B8'},barMaxWidth:30},
+      {name:'예상 폐기 손실(만원)',type:'bar',data:[284,248,160,0,0,0,0,0],
+        itemStyle:{color:'#DC2626'},barMaxWidth:30}
+    ]
+  });
+  window.addEventListener('resize',()=>c.resize());
+}
+
+/* SKU DOI 분포 */
+function initSkuDoiChart(){
+  const c=echarts.init(document.getElementById('chart-sku-doi'));
+  const skuNames=alertData.map(d=>d.sku);
+  const doiVals=alertData.map(d=>d.doi);
+  const colors=alertData.map(d=>d.grade==='red'?'#DC2626':d.grade==='yellow'?'#D97706':'#16A34A');
+  c.setOption({
+    tooltip:{trigger:'axis',axisPointer:{type:'shadow'},formatter:p=>{
+      const i=p[0].dataIndex;
+      return `${alertData[i].sku}<br>${alertData[i].name}<br>DOI: <b>${p[0].value}일</b>`;
+    }},
+    grid:{left:68,right:16,top:10,bottom:10},
+    xAxis:{type:'value',name:'일'},
+    yAxis:{type:'category',data:skuNames,axisLabel:{fontSize:11}},
+    series:[{type:'bar',data:doiVals.map((v,i)=>({value:v,itemStyle:{color:colors[i]}})),barMaxWidth:18,
+      label:{show:true,position:'right',fontSize:11,formatter:p=>`${p.value}일`}}]
+  });
+  window.addEventListener('resize',()=>c.resize());
+}
+
+/* 발주 적중률 */
+function initForecastAccChart(){
+  const c=echarts.init(document.getElementById('chart-forecast-acc'));
+  const weeks=['3월1주','3월2주','3월3주','3월4주','4월1주','4월2주'];
+  c.setOption({
+    tooltip:{trigger:'axis'},
+    legend:{data:['웰스토리','한솥','기준선(75%)'],bottom:0,textStyle:{fontSize:12}},
+    grid:{left:44,right:16,top:10,bottom:36},
+    xAxis:{type:'category',data:weeks,axisLabel:{fontSize:11}},
+    yAxis:{type:'value',name:'%',min:50,max:100,axisLabel:{formatter:'{value}%'}},
+    series:[
+      {name:'웰스토리',type:'line',data:[81,79,77,75,72,70],smooth:true,lineStyle:{color:'#204C92',width:2.5},itemStyle:{color:'#204C92'}},
+      {name:'한솥',type:'line',data:[78,76,74,72,70,68],smooth:true,lineStyle:{color:'#2563EB',width:2.5},itemStyle:{color:'#2563EB'}},
+      {name:'기준선(75%)',type:'line',data:[75,75,75,75,75,75],lineStyle:{color:'#DC2626',type:'dashed',width:1.5},symbol:'none',itemStyle:{color:'#DC2626'}}
+    ]
+  });
+  window.addEventListener('resize',()=>c.resize());
+}
+
+/* 출고 속도 */
+function initVelocityChart(){
+  const c=echarts.init(document.getElementById('chart-velocity'));
+  c.setOption({
+    tooltip:{trigger:'axis',axisPointer:{type:'shadow'}},
+    grid:{left:60,right:16,top:10,bottom:44},
+    xAxis:{type:'category',data:['WS-2031','WS-1045','WS-0543','HS-0872','HS-0312','WS-0312','WS-0891','WS-1122'],axisLabel:{fontSize:11}},
+    yAxis:{type:'value',name:'%',axisLabel:{formatter:'{value}%'}},
+    series:[{type:'bar',data:[-24,-31,-18,-15,-12,-8,-6,-9].map((v,i)=>({
+      value:v,itemStyle:{color:v<=-15?'#DC2626':v<=-5?'#D97706':'#16A34A'}
+    })),barMaxWidth:32,label:{show:true,position:'bottom',fontSize:11,formatter:p=>`${p.value}%`}}]
+  });
+  window.addEventListener('resize',()=>c.resize());
+}
+
+/* 거시지표 */
+function initMacroChart(){
+  const c=echarts.init(document.getElementById('chart-macro'));
+  const months=['10월','11월','12월','1월','2월','3월'];
+  c.setOption({
+    tooltip:{trigger:'axis'},
+    legend:{data:['CCSI','PMI(서비스)','PMI기준선(50)'],bottom:0,textStyle:{fontSize:12}},
+    grid:{left:44,right:16,top:10,bottom:36},
+    xAxis:{type:'category',data:months,axisLabel:{fontSize:11}},
+    yAxis:[
+      {type:'value',name:'CCSI',min:88,max:106,axisLabel:{fontSize:11}},
+      {type:'value',name:'PMI',min:46,max:56,axisLabel:{fontSize:11},splitLine:{show:false}}
+    ],
+    series:[
+      {name:'CCSI',type:'line',yAxisIndex:0,data:[103.2,101.8,99.5,97.4,95.1,93.2],smooth:true,
+        lineStyle:{color:'#204C92',width:2.5},itemStyle:{color:'#204C92'},areaStyle:{color:'rgba(32,76,146,0.07)'}},
+      {name:'PMI(서비스)',type:'line',yAxisIndex:1,data:[52.1,51.4,50.8,50.3,50.1,49.8],smooth:true,
+        lineStyle:{color:'#D97706',width:2.5},itemStyle:{color:'#D97706'}},
+      {name:'PMI기준선(50)',type:'line',yAxisIndex:1,data:[50,50,50,50,50,50],
+        lineStyle:{color:'#DC2626',type:'dashed',width:1.5},symbol:'none',itemStyle:{color:'#DC2626'}}
+    ]
+  });
+  window.addEventListener('resize',()=>c.resize());
+}
+
+/* 뉴스 감성 */
+function initSentimentChart(){
+  const c=echarts.init(document.getElementById('chart-sentiment'));
+  const weeks=['3월1주','3월2주','3월3주','3월4주','4월1주','4월2주'];
+  c.setOption({
+    tooltip:{trigger:'axis'},
+    legend:{data:['급식·외식','소스·조미료','냉장식품'],bottom:0,textStyle:{fontSize:12}},
+    grid:{left:44,right:16,top:10,bottom:36},
+    xAxis:{type:'category',data:weeks,axisLabel:{fontSize:11}},
+    yAxis:{type:'value',min:-0.8,max:0.4,axisLabel:{fontSize:11}},
+    series:[
+      {name:'급식·외식',type:'line',data:[-0.12,-0.21,-0.31,-0.38,-0.43,-0.48],smooth:true,
+        lineStyle:{color:'#DC2626',width:2.5},itemStyle:{color:'#DC2626'}},
+      {name:'소스·조미료',type:'line',data:[-0.08,-0.14,-0.22,-0.28,-0.33,-0.39],smooth:true,
+        lineStyle:{color:'#D97706',width:2.5},itemStyle:{color:'#D97706'}},
+      {name:'냉장식품',type:'line',data:[0.05,0.02,-0.06,-0.12,-0.18,-0.24],smooth:true,
+        lineStyle:{color:'#2563EB',width:2.5},itemStyle:{color:'#2563EB'}}
+    ]
+  });
+  window.addEventListener('resize',()=>c.resize());
+}
+
+/* ── 초기 실행 ── */
+renderAlertTable(alertData);
+initCharts('overview');
+
+/* ── KPI 숫자 애니메이션 ── */
+function animateCounter(el,target,duration=800){
+  let start=0,startTime=null;
+  function step(timestamp){
+    if(!startTime)startTime=timestamp;
+    const progress=Math.min((timestamp-startTime)/duration,1);
+    el.textContent=Math.round(progress*target);
+    if(progress<1)requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+}
+document.querySelectorAll('.kpi-val').forEach(el=>{
+  const n=parseInt(el.textContent);
+  if(!isNaN(n)&&n>9)animateCounter(el,n);
+});
+
+/* ── 실시간 DOI 미세 변동 시뮬레이션 ── */
+setInterval(()=>{
+  const redEl=document.getElementById('kpi-red');
+  if(redEl&&Math.random()>0.92){
+    redEl.style.transform='scale(1.15)';
+    setTimeout(()=>redEl.style.transform='',300);
+  }
+},4000);
+</script>
+
+<script src="https://static-s3.skyworkcdn.com/fe/skywork-site-assets/scripts/embed_website.min.js"></script>
+<script async src="https://static-us-img.skywork.ai/prod/website_script/websiteBadge.js?v=3"></script>
+<script async src="https://static-us-img.skywork.ai/prod/website_script/websiteTrack.js?v=3"></script>
+</body>
+</html>
